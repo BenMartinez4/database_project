@@ -1,8 +1,8 @@
 # Custom in-memory key-value index without built-in dict/map
 # bm0842
 
-from dataclasses import dataclass, field
 import time
+from dataclasses import dataclass, field
 
 
 @dataclass
