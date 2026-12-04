@@ -38,6 +38,19 @@ class TestKVEngine(unittest.TestCase):
         self.assertEqual(reloaded.execute(["DEL", "greeting", "visits"]), "2")
         self.assertEqual(reloaded.execute(["EXISTS", "greeting"]), "0")
 
+    def test_mset_mget_and_flushdb(self) -> None:
+        engine = KVEngine(str(self.db_file))
+
+        self.assertEqual(engine.execute(["MSET", "a", "1", "b", "2"]), "OK")
+        self.assertEqual(engine.execute(["MGET", "a", "missing", "b"]), "1\nNIL\n2")
+
+        self.assertEqual(engine.execute(["FLUSHDB"]), "OK")
+        self.assertEqual(engine.execute(["EXISTS", "a"]), "0")
+        self.assertEqual(engine.execute(["EXISTS", "b"]), "0")
+
+        reloaded = KVEngine(str(self.db_file))
+        self.assertEqual(reloaded.execute(["EXISTS", "a"]), "0")
+
     def test_ttl_expiration(self) -> None:
         engine = KVEngine(str(self.db_file))
 
@@ -71,21 +84,21 @@ class TestKVEngine(unittest.TestCase):
     def test_transactions_and_cli_io(self) -> None:
         engine = KVEngine(str(self.db_file))
 
-        self.assertEqual(engine.execute(["MULTI"]), "OK")
+        self.assertEqual(engine.execute(["BEGIN"]), "OK")
         self.assertEqual(engine.execute(["SET", "tx_key", "draft"]), "QUEUED")
-        self.assertEqual(engine.execute(["DISCARD"]), "OK")
+        self.assertEqual(engine.execute(["ABORT"]), "OK")
         self.assertEqual(engine.execute(["GET", "tx_key"]), "NIL")
 
-        self.assertEqual(engine.execute(["MULTI"]), "OK")
+        self.assertEqual(engine.execute(["BEGIN"]), "OK")
         self.assertEqual(engine.execute(["SET", "tx_key", "committed"]), "QUEUED")
-        self.assertEqual(engine.execute(["EXEC"]), "OK")
+        self.assertEqual(engine.execute(["COMMIT"]), "OK")
         self.assertEqual(engine.execute(["GET", "tx_key"]), "committed")
 
         stdin = StringIO('SET msg "hello world"\nGET msg\nEXIT\n')
         stdout = StringIO()
         rc = run_cli(engine=KVEngine(str(self.db_file)), stdin=stdin, stdout=stdout)
         self.assertEqual(rc, 0)
-        self.assertEqual(stdout.getvalue(), "OK\nhello world\nOK\n")
+        assert stdout.getvalue() == "OK\nhello world\nOK\n"
 
 
 if __name__ == "__main__":

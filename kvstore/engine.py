@@ -2,7 +2,6 @@
 # bm0842
 
 import time
-from typing import Any
 
 from kvstore.index import CustomIndex, Entry
 from kvstore.storage import AppendOnlyLog
@@ -151,23 +150,23 @@ class KVEngine:
             return ""
         cmd = tokens[0].upper()
 
-        if cmd == "MULTI":
+        if cmd in ("MULTI", "BEGIN"):
             if self._in_tx:
-                return "ERR nested MULTI is not allowed"
+                return f"ERR nested {cmd} is not allowed"
             self._in_tx = True
             self._tx_queue = []
             return "OK"
 
-        if cmd == "DISCARD":
+        if cmd in ("DISCARD", "ABORT"):
             if not self._in_tx:
-                return "ERR DISCARD without MULTI"
+                return f"ERR {cmd} without transaction"
             self._in_tx = False
             self._tx_queue = []
             return "OK"
 
-        if cmd == "EXEC":
+        if cmd in ("EXEC", "COMMIT"):
             if not self._in_tx:
-                return "ERR EXEC without MULTI"
+                return f"ERR {cmd} without transaction"
             queued = list(self._tx_queue)
             self._in_tx = False
             self._tx_queue = []
@@ -214,6 +213,29 @@ class KVEngine:
                 return "ERR Operation against a key holding the wrong kind of value"
             return str(entry.value)
 
+        if cmd == "MSET":
+            if len(args) < 2 or len(args) % 2 != 0:
+                return "ERR wrong number of arguments for 'MSET'"
+            for i in range(0, len(args), 2):
+                key, value = args[i], args[i + 1]
+                self.index.set_string(key, value, expires_at=None)
+                self.log.append({"op": "SET", "key": key, "value": value, "expires_at": None})
+            return "OK"
+
+        if cmd == "MGET":
+            if len(args) < 1:
+                return "ERR wrong number of arguments for 'MGET'"
+            values: list[str] = []
+            for key in args:
+                entry = self.index.get_entry(key)
+                if entry is None:
+                    values.append("NIL")
+                elif entry.kind != "string":
+                    values.append("ERR")
+                else:
+                    values.append(str(entry.value))
+            return "\n".join(values)
+
         if cmd == "DEL":
             if len(args) < 1:
                 return "ERR wrong number of arguments for 'DEL'"
@@ -228,6 +250,14 @@ class KVEngine:
             if len(args) != 1:
                 return "ERR wrong number of arguments for 'EXISTS'"
             return "1" if self.index.exists(args[0]) else "0"
+
+        if cmd == "FLUSHDB":
+            if len(args) != 0:
+                return "ERR wrong number of arguments for 'FLUSHDB'"
+            self.index = CustomIndex()
+            with open(self.log.path, "w", encoding="utf-8"):
+                pass
+            return "OK"
 
         if cmd == "EXPIRE":
             if len(args) != 2:
