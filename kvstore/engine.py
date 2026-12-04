@@ -147,6 +147,17 @@ class KVEngine:
             return None
         return entry.value.pop()
 
+    def _tx_preview_engine(self) -> "KVEngine":
+        preview = KVEngine.__new__(KVEngine)
+        preview.index = CustomIndex()
+        preview.index.restore_entries(self.index.snapshot_entries())
+        preview.log = self.log
+        preview._in_tx = False
+        preview._tx_queue = []
+        for item in self._tx_queue:
+            preview._run_command(item)
+        return preview
+
     def execute(self, tokens: list[str]) -> str:
         if not tokens:
             return ""
@@ -177,7 +188,7 @@ class KVEngine:
 
         if self._in_tx:
             if cmd == "GET":
-                return self._run_command(tokens)
+                return self._tx_preview_engine()._run_command(tokens)
             self._tx_queue.append(tokens)
             return "QUEUED"
 

@@ -29,8 +29,6 @@ def run_cli(
             stdout.flush()
             break
         output = db.execute(tokens)
-        if cmd == "RANGE" and output.startswith("[") and output.endswith("]"):
-            output = output[1:-1]
         stdout.write(f"{output}\n")
         stdout.flush()
     return 0
