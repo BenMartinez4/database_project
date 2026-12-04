@@ -29,6 +29,8 @@ class KVEngine:
                 key = record.get("key")
                 if isinstance(key, str):
                     self.index.delete(key)
+            elif op == "FLUSHDB":
+                self.index.clear()
             elif op == "EXPIRE":
                 key = record.get("key")
                 expires_at = record.get("expires_at")
@@ -208,7 +210,7 @@ class KVEngine:
                 return "ERR wrong number of arguments for 'GET'"
             entry = self.index.get_entry(args[0])
             if entry is None:
-                return "NIL"
+                return ""
             if entry.kind != "string":
                 return "ERR Operation against a key holding the wrong kind of value"
             return str(entry.value)
@@ -229,7 +231,7 @@ class KVEngine:
             for key in args:
                 entry = self.index.get_entry(key)
                 if entry is None:
-                    values.append("NIL")
+                    values.append("")
                 elif entry.kind != "string":
                     values.append("ERR")
                 else:
@@ -254,9 +256,8 @@ class KVEngine:
         if cmd == "FLUSHDB":
             if len(args) != 0:
                 return "ERR wrong number of arguments for 'FLUSHDB'"
-            self.index = CustomIndex()
-            with open(self.log.path, "w", encoding="utf-8"):
-                pass
+            self.index.clear()
+            self.log.rewrite([])
             return "OK"
 
         if cmd == "EXPIRE":
@@ -314,13 +315,13 @@ class KVEngine:
                 return "ERR wrong number of arguments for 'HGET'"
             entry = self.index.get_entry(args[0])
             if entry is None:
-                return "NIL"
+                return ""
             if entry.kind != "hash" or not isinstance(entry.value, list):
                 return "ERR Operation against a key holding the wrong kind of value"
             for pair in entry.value:
                 if pair[0] == args[1]:
                     return str(pair[1])
-            return "NIL"
+            return ""
 
         if cmd == "HDEL":
             if len(args) != 2:
@@ -373,7 +374,7 @@ class KVEngine:
             except TypeError:
                 return "ERR Operation against a key holding the wrong kind of value"
             if popped is None:
-                return "NIL"
+                return ""
             self.log.append({"op": cmd, "key": args[0]})
             return popped
 
@@ -406,6 +407,8 @@ class KVEngine:
             if len(args) != 2:
                 return "ERR wrong number of arguments for 'RANGE'"
             keys = self.index.keys_in_range(args[0], args[1])
-            return "\n".join(keys)
+            if not keys:
+                return "[]"
+            return "[" + " ".join(keys) + " END]"
 
         return f"ERR unknown command '{cmd}'"

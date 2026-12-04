@@ -29,7 +29,6 @@ def run_cli(
             stdout.flush()
             break
         output = db.execute(tokens)
-        if output != "":
-            stdout.write(f"{output}\n")
-            stdout.flush()
+        stdout.write(f"{output}\n")
+        stdout.flush()
     return 0
