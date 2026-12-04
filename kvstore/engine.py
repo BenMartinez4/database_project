@@ -176,6 +176,8 @@ class KVEngine:
             return "\n".join(results)
 
         if self._in_tx:
+            if cmd == "GET":
+                return self._run_command(tokens)
             self._tx_queue.append(tokens)
             return "QUEUED"
 
